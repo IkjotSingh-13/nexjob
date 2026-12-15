@@ -184,9 +184,11 @@ export default function Jobs() {
   const start = (current - 1) * PER_PAGE;
   const shown = matched.slice(start, start + PER_PAGE);
 
-  // [1, 2, 3 ...] for the page buttons.
-  const pageNumbers = [];
-  for (let n = 1; n <= pages; n += 1) pageNumbers.push(n);
+  // The line under the heading.
+  let intro = 'Every band drawn on the same scale.';
+  if (data) {
+    intro = `${plural(jobs.length, 'role')} from ${money(data.domain.min)} to ${money(data.domain.max)}, every band on the same scale.`;
+  }
 
   // Keep the address bar in step with the filters (a moment after the last change).
   useEffect(() => {
@@ -234,13 +236,7 @@ export default function Jobs() {
           <div className="sec-head">
             <div>
               <h1>Open roles</h1>
-              <p>
-                {data
-                  ? `${plural(jobs.length, 'role')} from ${money(data.domain.min)} to ${money(
-                      data.domain.max
-                    )}, every band on the same scale.`
-                  : 'Every band drawn on the same scale.'}
-              </p>
+              <p>{intro}</p>
             </div>
           </div>
 
@@ -396,42 +392,37 @@ export default function Jobs() {
               )}
             </div>
 
-            <nav className="pager" aria-label="Results pages" style={{ marginTop: 'var(--s7)' }}>
-              {pages > 1 && (
-                <>
-                  <button
-                    type="button"
-                    disabled={current === 1}
-                    aria-label="Previous page"
-                    onClick={() => goToPage(current - 1)}
-                  >
-                    Prev
-                  </button>
-                  {pageNumbers.map((n) => (
-                    <button
-                      type="button"
-                      key={n}
-                      aria-current={n === current}
-                      aria-label={`Page ${n}`}
-                      onClick={() => goToPage(n)}
-                    >
-                      {n}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    disabled={current === pages}
-                    aria-label="Next page"
-                    onClick={() => goToPage(current + 1)}
-                  >
-                    Next
-                  </button>
-                </>
-              )}
-            </nav>
+            <Pager current={current} pages={pages} onGo={goToPage} />
           </section>
         </div>
       </section>
     </>
+  );
+}
+
+/** Prev, one button per page, Next. Empty when everything fits on one page. */
+function Pager({ current, pages, onGo }) {
+  // [1, 2, 3 ...] for the page buttons.
+  const numbers = [];
+  for (let n = 1; n <= pages; n += 1) numbers.push(n);
+
+  return (
+    <nav className="pager" aria-label="Results pages" style={{ marginTop: 'var(--s7)' }}>
+      {pages > 1 && (
+        <>
+          <button type="button" disabled={current === 1} aria-label="Previous page" onClick={() => onGo(current - 1)}>
+            Prev
+          </button>
+          {numbers.map((n) => (
+            <button type="button" key={n} aria-current={n === current} aria-label={`Page ${n}`} onClick={() => onGo(n)}>
+              {n}
+            </button>
+          ))}
+          <button type="button" disabled={current === pages} aria-label="Next page" onClick={() => onGo(current + 1)}>
+            Next
+          </button>
+        </>
+      )}
+    </nav>
   );
 }

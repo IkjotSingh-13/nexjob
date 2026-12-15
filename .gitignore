@@ -1,6 +1,5 @@
 node_modules
 dist
-backend/.env
-backend/*.db
-__pycache__
-.venv
+test-results
+playwright-report
+dist-test

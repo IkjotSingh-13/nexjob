@@ -33,15 +33,19 @@ export const postedDate = (job) => {
 
 const RELATIVE = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
 
+const MINUTES_IN_HOUR = 60;
+const MINUTES_IN_DAY = 24 * 60;
+const MINUTES_IN_MONTH = 30 * 24 * 60;
+
 // "3 hours ago", "yesterday", "2 months ago"
 export const relTime = (date) => {
   const minutes = Math.round((new Date(date) - Date.now()) / 60000); // negative = in the past
   const size = Math.abs(minutes);
 
-  if (size < 60) return RELATIVE.format(minutes, 'minute');
-  if (size < 24 * 60) return RELATIVE.format(Math.round(minutes / 60), 'hour');
-  if (size < 30 * 24 * 60) return RELATIVE.format(Math.round(minutes / 1440), 'day');
-  return RELATIVE.format(Math.round(minutes / 43200), 'month');
+  if (size < MINUTES_IN_HOUR) return RELATIVE.format(minutes, 'minute');
+  if (size < MINUTES_IN_DAY) return RELATIVE.format(Math.round(minutes / MINUTES_IN_HOUR), 'hour');
+  if (size < MINUTES_IN_MONTH) return RELATIVE.format(Math.round(minutes / MINUTES_IN_DAY), 'day');
+  return RELATIVE.format(Math.round(minutes / MINUTES_IN_MONTH), 'month');
 };
 
 // "19 Nov 2026"
@@ -128,11 +132,12 @@ export const plural = (n, one, many = `${one}s`) => {
 
 const PALETTE = ['#2B36C4', '#17694A', '#8A5A00', '#7A2E6B', '#1F5C7A', '#A22525'];
 
-// The same text always gets the same colour out of the palette.
-export const colourFor = (seed = '') => {
-  let number = 0;
-  for (let i = 0; i < seed.length; i += 1) {
-    number = (number * 31 + seed.charCodeAt(i)) % 4294967296;
+// The same text always gets the same colour out of the palette:
+// add up the letter codes, and use the remainder to pick a colour.
+export const colourFor = (text = '') => {
+  let total = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    total += text.charCodeAt(i);
   }
-  return PALETTE[number % PALETTE.length];
+  return PALETTE[total % PALETTE.length];
 };

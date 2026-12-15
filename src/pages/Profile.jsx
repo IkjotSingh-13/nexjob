@@ -1,6 +1,10 @@
 /**
  * Profile and CV. One form, saved as one object. The same data is laid out as
  * a CV when printing.
+ *
+ * ProfileForm holds the whole form in one useState. Each card on the page
+ * (Basics, Skills, Experience, Education, Links) is its own small component
+ * that shows part of the form and reports changes back.
  */
 
 import { useContext, useRef, useState } from 'react';
@@ -28,7 +32,23 @@ const trimAll = (item) => {
 const filled = (items) => {
   return items
     .map(trimAll)
-    .filter((item) => Object.values(item).some(Boolean));
+    .filter((item) => Object.values(item).some((value) => value !== ''));
+};
+
+/* Three helpers for the Experience and Education lists. Each returns a new list.
+   Blocks that were added but never filled in are dropped when one is added or removed. */
+
+// The list with one more blank entry at the end.
+const withNewItem = (items, blank) => [...filled(items), { ...blank }];
+
+// The list without the entry at `index`.
+const withoutItem = (items, index) => filled(items.filter((item, i) => i !== index));
+
+// The list with one field of one entry changed.
+const withChange = (items, index, field, value) => {
+  const copy = [...items];
+  copy[index] = { ...copy[index], [field]: value };
+  return copy;
 };
 
 // The profile as it gets saved.
@@ -51,52 +71,13 @@ export default function Profile() {
 function ProfileForm({ user }) {
   const { data } = useBoardData();
   const [form, setForm] = useState(getProfile(user.id)); // starts with the saved profile
-  const [skillText, setSkillText] = useState('');
-  const skillInput = useRef(null);
 
   const profile = clean(form); // what the meter, the CV and Save all use
 
-  /* Small helpers to change one part of the form. */
-
+  // change('headline', 'Designer') -> a copy of the form with the new headline.
   const change = (field, value) => setForm({ ...form, [field]: value });
 
   const changeLink = (name, value) => change('links', { ...form.links, [name]: value });
-
-  // Change one field of one entry in a list (experience or education).
-  const changeItem = (list, index, field, value) => {
-    const items = [...form[list]]; // a copy of the list
-    items[index] = { ...items[index], [field]: value }; // a copy of that entry, with the new value
-    change(list, items);
-  };
-
-  // Blocks that were added but never filled in are dropped whenever one is added or removed.
-  const addItem = (list, blank) => change(list, [...filled(form[list]), { ...blank }]);
-
-  const removeItem = (list, index) => {
-    change(list, filled(form[list].filter((item, i) => i !== index)));
-  };
-
-  const toggleOpenTo = (value) => {
-    const chosen = form.openTo.includes(value)
-      ? form.openTo.filter((v) => v !== value)
-      : [...form.openTo, value];
-
-    change('openTo', OPEN_TO.filter((v) => chosen.includes(v))); // keep on-screen order
-  };
-
-  const addSkill = () => {
-    const skill = skillText.trim();
-    if (!skill) return;
-
-    if (form.skills.some((s) => s.toLowerCase() === skill.toLowerCase())) {
-      toast('That skill is already on your profile');
-    } else {
-      change('skills', [...form.skills, skill]);
-      skillInput.current.focus();
-    }
-
-    setSkillText('');
-  };
 
   const save = (event) => {
     event.preventDefault();
@@ -129,304 +110,11 @@ function ProfileForm({ user }) {
               </div>
             </div>
 
-            {/* Basics */}
-            <section className="card" aria-labelledby="basics-title">
-              <h2 id="basics-title" style={{ fontSize: 'var(--t-lg)', marginBottom: 'var(--s5)' }}>
-                Basics
-              </h2>
-
-              <div className="stack">
-                <div className="field">
-                  <label htmlFor="p-headline">Headline</label>
-                  <input
-                    className="input"
-                    type="text"
-                    id="p-headline"
-                    placeholder="Frontend engineer who cares about accessibility"
-                    value={form.headline}
-                    onChange={(e) => change('headline', e.target.value)}
-                  />
-                  <span className="field-note">One line. The first thing anyone reads.</span>
-                </div>
-
-                <div className="grid-2">
-                  <div className="field">
-                    <label htmlFor="p-discipline">Discipline</label>
-                    <span className="select-wrap">
-                      <select
-                        className="select"
-                        id="p-discipline"
-                        value={form.discipline}
-                        onChange={(e) => change('discipline', e.target.value)}
-                      >
-                        {disciplines.map((d) => (
-                          <option key={d}>{d}</option>
-                        ))}
-                      </select>
-                    </span>
-                  </div>
-
-                  <div className="field">
-                    <label htmlFor="p-level">Level</label>
-                    <span className="select-wrap">
-                      <select className="select" id="p-level" value={form.level} onChange={(e) => change('level', e.target.value)}>
-                        {LEVELS.map((level) => (
-                          <option key={level}>{level}</option>
-                        ))}
-                      </select>
-                    </span>
-                  </div>
-                </div>
-
-                <div className="field">
-                  <label htmlFor="p-location">Where you are</label>
-                  <input
-                    className="input"
-                    type="text"
-                    id="p-location"
-                    placeholder="Bengaluru, India"
-                    value={form.location}
-                    onChange={(e) => change('location', e.target.value)}
-                  />
-                </div>
-
-                <div className="field">
-                  <label htmlFor="p-about">About you</label>
-                  <textarea
-                    className="textarea"
-                    id="p-about"
-                    rows="5"
-                    placeholder="A short paragraph on what you build and what you want next."
-                    value={form.about}
-                    onChange={(e) => change('about', e.target.value)}
-                  />
-                </div>
-
-                <fieldset className="field" style={{ border: 0, padding: 0 }}>
-                  <legend className="field-label">Open to</legend>
-                  <div className="row" style={{ gap: 'var(--s2) var(--s5)' }}>
-                    {OPEN_TO.map((value) => (
-                      <label className="check" key={value}>
-                        <input
-                          type="checkbox"
-                          checked={form.openTo.includes(value)}
-                          onChange={() => toggleOpenTo(value)}
-                        />
-                        <span>{value}</span>
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-              </div>
-            </section>
-
-            {/* Skills */}
-            <section className="card" aria-labelledby="skills-title">
-              <h2 id="skills-title" style={{ fontSize: 'var(--t-lg)' }}>
-                Skills
-              </h2>
-              <p style={{ fontSize: 'var(--t-sm)', color: 'var(--ink-2)', margin: 'var(--s2) 0 var(--s5)' }}>
-                These are matched word for word against what a posting asks for, so use the names
-                the industry uses.
-              </p>
-
-              <div className="field">
-                <label htmlFor="p-skill">Add a skill</label>
-                <div className="skill-input-wrap">
-                  <input
-                    className="input"
-                    type="text"
-                    id="p-skill"
-                    placeholder="TypeScript"
-                    autoComplete="off"
-                    list="skill-suggestions"
-                    ref={skillInput}
-                    value={skillText}
-                    onChange={(e) => setSkillText(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ',') {
-                        e.preventDefault();
-                        addSkill();
-                      }
-                    }}
-                  />
-                  <datalist id="skill-suggestions">
-                    {allTags.map((tag) => (
-                      <option key={tag} value={tag} />
-                    ))}
-                  </datalist>
-                  <button type="button" className="btn btn--outline" onClick={addSkill}>
-                    Add
-                  </button>
-                </div>
-              </div>
-
-              <div className="skill-list">
-                {form.skills.length === 0 && <p className="tick">No skills yet. Add three or four to start getting matches.</p>}
-                {form.skills.map((skill) => (
-                  <span className="skill-chip" key={skill}>
-                    {skill}
-                    <button
-                      type="button"
-                      aria-label={`Remove ${skill}`}
-                      onClick={() => change('skills', form.skills.filter((s) => s !== skill))}
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
-              </div>
-            </section>
-
-            {/* Experience */}
-            <section className="card" aria-labelledby="exp-title">
-              <div className="row row--split" style={{ marginBottom: 'var(--s5)' }}>
-                <h2 id="exp-title" style={{ fontSize: 'var(--t-lg)' }}>
-                  Experience
-                </h2>
-                <button type="button" className="btn btn--outline btn--sm" onClick={() => addItem('experience', NEW_ROLE)}>
-                  Add a role
-                </button>
-              </div>
-
-              <div>
-                {form.experience.length === 0 && <p className="tick">Nothing added yet. Even one role helps a lot.</p>}
-                {form.experience.map((item, i) => (
-                  <div className="repeat-item" key={i}>
-                    <RemoveButton label="Remove this role" onClick={() => removeItem('experience', i)} />
-                    <div className="stack">
-                      <div className="grid-2">
-                        <TextField
-                          id={`exp-role-${i}`}
-                          label="Role"
-                          placeholder="Frontend Engineer"
-                          value={item.role}
-                          onChange={(v) => changeItem('experience', i, 'role', v)}
-                        />
-                        <TextField
-                          id={`exp-org-${i}`}
-                          label="Company"
-                          placeholder="Acme"
-                          value={item.org}
-                          onChange={(v) => changeItem('experience', i, 'org', v)}
-                        />
-                      </div>
-                      <div className="grid-2">
-                        <TextField
-                          id={`exp-from-${i}`}
-                          label="From"
-                          placeholder="2023"
-                          value={item.from}
-                          onChange={(v) => changeItem('experience', i, 'from', v)}
-                        />
-                        <TextField
-                          id={`exp-to-${i}`}
-                          label="To"
-                          placeholder="Present"
-                          value={item.to}
-                          onChange={(v) => changeItem('experience', i, 'to', v)}
-                        />
-                      </div>
-                      <div className="field">
-                        <label htmlFor={`exp-detail-${i}`}>What you did</label>
-                        <textarea
-                          className="textarea"
-                          id={`exp-detail-${i}`}
-                          rows="3"
-                          placeholder="One or two lines, with a number in them if you have one."
-                          value={item.detail || ''}
-                          onChange={(e) => changeItem('experience', i, 'detail', e.target.value)}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            {/* Education */}
-            <section className="card" aria-labelledby="edu-title">
-              <div className="row row--split" style={{ marginBottom: 'var(--s5)' }}>
-                <h2 id="edu-title" style={{ fontSize: 'var(--t-lg)' }}>
-                  Education
-                </h2>
-                <button
-                  type="button"
-                  className="btn btn--outline btn--sm"
-                  onClick={() => addItem('education', NEW_QUALIFICATION)}
-                >
-                  Add a qualification
-                </button>
-              </div>
-
-              <div>
-                {form.education.length === 0 && <p className="tick">Nothing added yet.</p>}
-                {form.education.map((item, i) => (
-                  <div className="repeat-item" key={i}>
-                    <RemoveButton label="Remove this qualification" onClick={() => removeItem('education', i)} />
-                    <div className="stack">
-                      <TextField
-                        id={`edu-what-${i}`}
-                        label="Qualification"
-                        placeholder="BSc Computer Science"
-                        value={item.what}
-                        onChange={(v) => changeItem('education', i, 'what', v)}
-                      />
-                      <div className="grid-2">
-                        <TextField
-                          id={`edu-where-${i}`}
-                          label="Institution"
-                          placeholder="University of Delhi"
-                          value={item.where}
-                          onChange={(v) => changeItem('education', i, 'where', v)}
-                        />
-                        <TextField
-                          id={`edu-year-${i}`}
-                          label="Year"
-                          placeholder="2024"
-                          value={item.year}
-                          onChange={(v) => changeItem('education', i, 'year', v)}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            {/* Links */}
-            <section className="card" aria-labelledby="links-title">
-              <h2 id="links-title" style={{ fontSize: 'var(--t-lg)', marginBottom: 'var(--s5)' }}>
-                Links
-              </h2>
-
-              <div className="stack">
-                <TextField
-                  id="p-website"
-                  label="Website or portfolio"
-                  type="url"
-                  placeholder="https://"
-                  value={form.links.website}
-                  onChange={(v) => changeLink('website', v)}
-                />
-                <TextField
-                  id="p-github"
-                  label="GitHub"
-                  type="url"
-                  placeholder="https://github.com/"
-                  value={form.links.github}
-                  onChange={(v) => changeLink('github', v)}
-                />
-                <TextField
-                  id="p-linkedin"
-                  label="LinkedIn"
-                  type="url"
-                  placeholder="https://linkedin.com/in/"
-                  value={form.links.linkedin}
-                  onChange={(v) => changeLink('linkedin', v)}
-                />
-              </div>
-            </section>
+            <BasicsSection form={form} change={change} disciplines={disciplines} />
+            <SkillsSection skills={form.skills} allTags={allTags} onChange={(skills) => change('skills', skills)} />
+            <ExperienceSection items={form.experience} onChange={(items) => change('experience', items)} />
+            <EducationSection items={form.education} onChange={(items) => change('education', items)} />
+            <LinksSection links={form.links} onChange={changeLink} />
 
             <div className="row row--end" style={{ gap: 'var(--s2)' }}>
               <button type="button" className="btn btn--outline" onClick={printCv}>
@@ -454,6 +142,355 @@ function ProfileForm({ user }) {
   );
 }
 
+/** Headline, discipline, level, location, about, and what they are open to. */
+function BasicsSection({ form, change, disciplines }) {
+  // Tick or untick one "Open to" box. The list keeps the on-screen order.
+  const toggleOpenTo = (value) => {
+    let chosen;
+    if (form.openTo.includes(value)) chosen = form.openTo.filter((v) => v !== value);
+    else chosen = [...form.openTo, value];
+
+    change('openTo', OPEN_TO.filter((v) => chosen.includes(v)));
+  };
+
+  return (
+    <section className="card" aria-labelledby="basics-title">
+      <h2 id="basics-title" style={{ fontSize: 'var(--t-lg)', marginBottom: 'var(--s5)' }}>
+        Basics
+      </h2>
+
+      <div className="stack">
+        <div className="field">
+          <label htmlFor="p-headline">Headline</label>
+          <input
+            className="input"
+            type="text"
+            id="p-headline"
+            placeholder="Frontend engineer who cares about accessibility"
+            value={form.headline}
+            onChange={(e) => change('headline', e.target.value)}
+          />
+          <span className="field-note">One line. The first thing anyone reads.</span>
+        </div>
+
+        <div className="grid-2">
+          <div className="field">
+            <label htmlFor="p-discipline">Discipline</label>
+            <span className="select-wrap">
+              <select
+                className="select"
+                id="p-discipline"
+                value={form.discipline}
+                onChange={(e) => change('discipline', e.target.value)}
+              >
+                {disciplines.map((d) => (
+                  <option key={d}>{d}</option>
+                ))}
+              </select>
+            </span>
+          </div>
+
+          <div className="field">
+            <label htmlFor="p-level">Level</label>
+            <span className="select-wrap">
+              <select className="select" id="p-level" value={form.level} onChange={(e) => change('level', e.target.value)}>
+                {LEVELS.map((level) => (
+                  <option key={level}>{level}</option>
+                ))}
+              </select>
+            </span>
+          </div>
+        </div>
+
+        <div className="field">
+          <label htmlFor="p-location">Where you are</label>
+          <input
+            className="input"
+            type="text"
+            id="p-location"
+            placeholder="Bengaluru, India"
+            value={form.location}
+            onChange={(e) => change('location', e.target.value)}
+          />
+        </div>
+
+        <div className="field">
+          <label htmlFor="p-about">About you</label>
+          <textarea
+            className="textarea"
+            id="p-about"
+            rows="5"
+            placeholder="A short paragraph on what you build and what you want next."
+            value={form.about}
+            onChange={(e) => change('about', e.target.value)}
+          />
+        </div>
+
+        <fieldset className="field" style={{ border: 0, padding: 0 }}>
+          <legend className="field-label">Open to</legend>
+          <div className="row" style={{ gap: 'var(--s2) var(--s5)' }}>
+            {OPEN_TO.map((value) => (
+              <label className="check" key={value}>
+                <input type="checkbox" checked={form.openTo.includes(value)} onChange={() => toggleOpenTo(value)} />
+                <span>{value}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      </div>
+    </section>
+  );
+}
+
+/** The skill chips, and the box to add one. The text being typed is kept here. */
+function SkillsSection({ skills, allTags, onChange }) {
+  const [skillText, setSkillText] = useState('');
+  const skillInput = useRef(null);
+
+  const addSkill = () => {
+    const skill = skillText.trim();
+    if (!skill) return;
+
+    const alreadyThere = skills.some((s) => s.toLowerCase() === skill.toLowerCase());
+    if (alreadyThere) {
+      toast('That skill is already on your profile');
+    } else {
+      onChange([...skills, skill]);
+      skillInput.current.focus();
+    }
+
+    setSkillText('');
+  };
+
+  // Enter or a comma adds the skill, instead of submitting the form.
+  const onKeyDown = (event) => {
+    if (event.key === 'Enter' || event.key === ',') {
+      event.preventDefault();
+      addSkill();
+    }
+  };
+
+  return (
+    <section className="card" aria-labelledby="skills-title">
+      <h2 id="skills-title" style={{ fontSize: 'var(--t-lg)' }}>
+        Skills
+      </h2>
+      <p style={{ fontSize: 'var(--t-sm)', color: 'var(--ink-2)', margin: 'var(--s2) 0 var(--s5)' }}>
+        These are matched word for word against what a posting asks for, so use the names
+        the industry uses.
+      </p>
+
+      <div className="field">
+        <label htmlFor="p-skill">Add a skill</label>
+        <div className="skill-input-wrap">
+          <input
+            className="input"
+            type="text"
+            id="p-skill"
+            placeholder="TypeScript"
+            autoComplete="off"
+            list="skill-suggestions"
+            ref={skillInput}
+            value={skillText}
+            onChange={(e) => setSkillText(e.target.value)}
+            onKeyDown={onKeyDown}
+          />
+          <datalist id="skill-suggestions">
+            {allTags.map((tag) => (
+              <option key={tag} value={tag} />
+            ))}
+          </datalist>
+          <button type="button" className="btn btn--outline" onClick={addSkill}>
+            Add
+          </button>
+        </div>
+      </div>
+
+      <div className="skill-list">
+        {skills.length === 0 && <p className="tick">No skills yet. Add three or four to start getting matches.</p>}
+        {skills.map((skill) => (
+          <span className="skill-chip" key={skill}>
+            {skill}
+            <button
+              type="button"
+              aria-label={`Remove ${skill}`}
+              onClick={() => onChange(skills.filter((s) => s !== skill))}
+            >
+              ×
+            </button>
+          </span>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** Past roles: one block each, with a button to add another. */
+function ExperienceSection({ items, onChange }) {
+  const edit = (index, field, value) => onChange(withChange(items, index, field, value));
+
+  return (
+    <section className="card" aria-labelledby="exp-title">
+      <div className="row row--split" style={{ marginBottom: 'var(--s5)' }}>
+        <h2 id="exp-title" style={{ fontSize: 'var(--t-lg)' }}>
+          Experience
+        </h2>
+        <button type="button" className="btn btn--outline btn--sm" onClick={() => onChange(withNewItem(items, NEW_ROLE))}>
+          Add a role
+        </button>
+      </div>
+
+      <div>
+        {items.length === 0 && <p className="tick">Nothing added yet. Even one role helps a lot.</p>}
+        {items.map((item, i) => (
+          <div className="repeat-item" key={i}>
+            <RemoveButton label="Remove this role" onClick={() => onChange(withoutItem(items, i))} />
+            <div className="stack">
+              <div className="grid-2">
+                <TextField
+                  id={`exp-role-${i}`}
+                  label="Role"
+                  placeholder="Frontend Engineer"
+                  value={item.role}
+                  onChange={(v) => edit(i, 'role', v)}
+                />
+                <TextField
+                  id={`exp-org-${i}`}
+                  label="Company"
+                  placeholder="Acme"
+                  value={item.org}
+                  onChange={(v) => edit(i, 'org', v)}
+                />
+              </div>
+              <div className="grid-2">
+                <TextField
+                  id={`exp-from-${i}`}
+                  label="From"
+                  placeholder="2023"
+                  value={item.from}
+                  onChange={(v) => edit(i, 'from', v)}
+                />
+                <TextField
+                  id={`exp-to-${i}`}
+                  label="To"
+                  placeholder="Present"
+                  value={item.to}
+                  onChange={(v) => edit(i, 'to', v)}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor={`exp-detail-${i}`}>What you did</label>
+                <textarea
+                  className="textarea"
+                  id={`exp-detail-${i}`}
+                  rows="3"
+                  placeholder="One or two lines, with a number in them if you have one."
+                  value={item.detail || ''}
+                  onChange={(e) => edit(i, 'detail', e.target.value)}
+                />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** Qualifications: one block each, with a button to add another. */
+function EducationSection({ items, onChange }) {
+  const edit = (index, field, value) => onChange(withChange(items, index, field, value));
+
+  return (
+    <section className="card" aria-labelledby="edu-title">
+      <div className="row row--split" style={{ marginBottom: 'var(--s5)' }}>
+        <h2 id="edu-title" style={{ fontSize: 'var(--t-lg)' }}>
+          Education
+        </h2>
+        <button
+          type="button"
+          className="btn btn--outline btn--sm"
+          onClick={() => onChange(withNewItem(items, NEW_QUALIFICATION))}
+        >
+          Add a qualification
+        </button>
+      </div>
+
+      <div>
+        {items.length === 0 && <p className="tick">Nothing added yet.</p>}
+        {items.map((item, i) => (
+          <div className="repeat-item" key={i}>
+            <RemoveButton label="Remove this qualification" onClick={() => onChange(withoutItem(items, i))} />
+            <div className="stack">
+              <TextField
+                id={`edu-what-${i}`}
+                label="Qualification"
+                placeholder="BSc Computer Science"
+                value={item.what}
+                onChange={(v) => edit(i, 'what', v)}
+              />
+              <div className="grid-2">
+                <TextField
+                  id={`edu-where-${i}`}
+                  label="Institution"
+                  placeholder="University of Delhi"
+                  value={item.where}
+                  onChange={(v) => edit(i, 'where', v)}
+                />
+                <TextField
+                  id={`edu-year-${i}`}
+                  label="Year"
+                  placeholder="2024"
+                  value={item.year}
+                  onChange={(v) => edit(i, 'year', v)}
+                />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** Website, GitHub and LinkedIn. */
+function LinksSection({ links, onChange }) {
+  return (
+    <section className="card" aria-labelledby="links-title">
+      <h2 id="links-title" style={{ fontSize: 'var(--t-lg)', marginBottom: 'var(--s5)' }}>
+        Links
+      </h2>
+
+      <div className="stack">
+        <TextField
+          id="p-website"
+          label="Website or portfolio"
+          type="url"
+          placeholder="https://"
+          value={links.website}
+          onChange={(v) => onChange('website', v)}
+        />
+        <TextField
+          id="p-github"
+          label="GitHub"
+          type="url"
+          placeholder="https://github.com/"
+          value={links.github}
+          onChange={(v) => onChange('github', v)}
+        />
+        <TextField
+          id="p-linkedin"
+          label="LinkedIn"
+          type="url"
+          placeholder="https://linkedin.com/in/"
+          value={links.linkedin}
+          onChange={(v) => onChange('linkedin', v)}
+        />
+      </div>
+    </section>
+  );
+}
+
 function TextField({ id, label, value, onChange, type = 'text', placeholder }) {
   return (
     <div className="field">
@@ -478,9 +515,11 @@ function RemoveButton({ label, onClick }) {
   );
 }
 
+/** The sidebar: how much of the profile is filled in, check by check. */
 function Completeness({ profile }) {
   const checks = profileChecks(profile);
   const score = profileCompleteness(profile);
+  const doneCount = checks.filter((check) => check.done).length;
 
   return (
     <>
@@ -489,7 +528,7 @@ function Completeness({ profile }) {
 
         <div className="row row--split" style={{ margin: 'var(--s3) 0 6px', alignItems: 'baseline' }}>
           <span style={{ fontSize: 'var(--t-sm)', color: 'var(--ink-2)' }}>
-            {checks.filter((c) => c.done).length} of {checks.length} done
+            {doneCount} of {checks.length} done
           </span>
           <span className="figure" style={{ fontSize: 'var(--t-md)' }}>
             {score}%
@@ -534,6 +573,7 @@ function Completeness({ profile }) {
   );
 }
 
+/** The printed CV. */
 function Cv({ user, profile }) {
   // The contact line on the CV: email, place and links, leaving out empty ones.
   const contactParts = [user.email, profile.location, ...Object.values(profile.links)];

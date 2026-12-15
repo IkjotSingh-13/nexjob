@@ -3,7 +3,7 @@
  *
  * Moving an applicant to a new stage here changes what that person sees on
  * their own dashboard, because both sides read the same localStorage.
- * Closing, reopening and deleting a role is saved in MySQL through the backend.
+ * Closing, reopening and deleting a role is saved through the REST API (db.json).
  */
 
 import { useContext, useEffect, useState } from 'react';
@@ -21,6 +21,20 @@ import Stats from '../components/Stats.jsx';
 import Mark from '../components/Mark.jsx';
 import LoadError from '../components/LoadError.jsx';
 import Icon from '../components/Icon.jsx';
+
+// The All / Open / Closed buttons above the postings.
+const FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'open', label: 'Open' },
+  { id: 'closed', label: 'Closed' }
+];
+
+// Postings made through the site (mine) first, then the newest.
+const byMineThenNewest = (a, b) => {
+  if (a.mine && !b.mine) return -1; // a first
+  if (b.mine && !a.mine) return 1; // b first
+  return (a.postedHoursAgo ?? 0) - (b.postedHoursAgo ?? 0);
+};
 
 // Only employers get here: main.jsx wraps this page in <RequireRole role="employer">.
 export default function Employer() {
@@ -40,16 +54,16 @@ function EmployerDashboard({ user }) {
   }, [company]);
 
   /* Every role this company has on the board. Ones posted through the site (they have a
-     postedBy) come first and can be edited; the sample listings cannot. */
-  const ourJobs = company
-    ? jobsAtCompany(data.jobs, company.id)
-        .map((job) => ({
-          ...job,
-          mine: Boolean(job.postedBy),
-          status: job.status ?? 'open' // the sample jobs from the JSON files have no status
-        }))
-        .sort((a, b) => (b.mine === true) - (a.mine === true) || (a.postedHoursAgo ?? 0) - (b.postedHoursAgo ?? 0))
-    : [];
+     postedBy) can be edited; the sample listings cannot. */
+  let ourJobs = [];
+  if (company) {
+    ourJobs = jobsAtCompany(data.jobs, company.id).map((job) => ({
+      ...job,
+      mine: Boolean(job.postedBy),
+      status: job.status ?? 'open' // the sample jobs from the JSON files have no status
+    }));
+    ourJobs.sort(byMineThenNewest);
+  }
 
   // Everyone who applied to one of our roles, newest application first.
   const ourIds = ourJobs.map((job) => Number(job.id));
@@ -60,36 +74,51 @@ function EmployerDashboard({ user }) {
   // The postings for the All / Open / Closed buttons.
   const shownJobs = ourJobs.filter((job) => filter === 'all' || job.status === filter);
 
+  // The four figures at the top: [label, figure, note] each.
+  const countAt = (stage) => ourApplications.filter((a) => a.stage === stage).length;
+  let stats = [];
+  if (company) {
+    stats = [
+      ['Postings', ourJobs.filter((job) => job.status === 'open').length, `${ourJobs.length} in total`],
+      ['Applicants', ourApplications.length, 'across every posting'],
+      ['In interview', countAt('interview'), 'right now'],
+      ['Offers out', countAt('offer'), 'awaiting a reply']
+    ];
+  }
+
   const moveApplicant = (id, stage) => {
     setApplicationStage(id, stage);
     setApplications(getApplications());
     toast(`Moved to ${stageLabel(stage).toLowerCase()}`, 'ok');
   };
 
-  const toggleOpen = (job) => {
+  // async/await: wait for the API to save, then show a message and load the list again.
+  const toggleOpen = async (job) => {
     const status = job.status === 'open' ? 'closed' : 'open';
 
-    updateJob({ ...job, status }) // saves the new status in MySQL
-      .then(() => {
-        toast(status === 'closed' ? 'Role closed' : 'Role reopened');
-        reload();
-      })
-      .catch(() => toast('Could not reach the backend. Is it running?', 'stop'));
+    try {
+      await updateJob(job.id, { status }); // PATCH /jobs/{id}: saves the new status
+      toast(status === 'closed' ? 'Role closed' : 'Role reopened');
+      reload();
+    } catch {
+      toast('Could not reach the REST API. Start it with npm run api.', 'stop');
+    }
   };
 
-  const deletePosting = (job, applicantCount) => {
+  const deletePosting = async (job, applicantCount) => {
     const message = applicantCount
       ? `Delete “${job.title}”? ${plural(applicantCount, 'application')} will stay on the applicants' dashboards but the listing goes for good.`
       : `Delete “${job.title}”? This cannot be undone.`;
 
     if (!window.confirm(message)) return;
 
-    deleteJob(job.id) // removes it from MySQL
-      .then(() => {
-        toast('Posting deleted');
-        reload();
-      })
-      .catch(() => toast('Could not reach the backend. Is it running?', 'stop'));
+    try {
+      await deleteJob(job.id); // DELETE /jobs/{id}: removes it from db.json
+      toast('Posting deleted');
+      reload();
+    } catch {
+      toast('Could not reach the REST API. Start it with npm run api.', 'stop');
+    }
   };
 
   return (
@@ -122,18 +151,7 @@ function EmployerDashboard({ user }) {
             </div>
           </div>
 
-          <Stats
-            items={
-              !company
-                ? []
-                : [
-                    ['Postings', ourJobs.filter((j) => j.status === 'open').length, `${ourJobs.length} in total`],
-                    ['Applicants', ourApplications.length, 'across every posting'],
-                    ['In interview', ourApplications.filter((a) => a.stage === 'interview').length, 'right now'],
-                    ['Offers out', ourApplications.filter((a) => a.stage === 'offer').length, 'awaiting a reply']
-                  ]
-            }
-          />
+          <Stats items={stats} />
         </div>
       </section>
 
@@ -146,9 +164,14 @@ function EmployerDashboard({ user }) {
             </div>
 
             <div className="seg" role="group" aria-label="Filter postings">
-              {['all', 'open', 'closed'].map((status) => (
-                <button type="button" key={status} aria-pressed={filter === status} onClick={() => setFilter(status)}>
-                  {status.charAt(0).toUpperCase() + status.slice(1)}
+              {FILTERS.map((option) => (
+                <button
+                  type="button"
+                  key={option.id}
+                  aria-pressed={filter === option.id}
+                  onClick={() => setFilter(option.id)}
+                >
+                  {option.label}
                 </button>
               ))}
             </div>

@@ -1,7 +1,7 @@
 /**
  * Accounts and sign-in.
  *
- * Demo only: passwords sit in localStorage in plain text, because the backend
+ * Demo only: passwords sit in localStorage in plain text, because the REST API
  * only stores jobs and companies. Never reuse a real password here.
  *
  * signIn and register both return a Promise. After either one, the page calls

@@ -25,6 +25,9 @@ const NEED_MESSAGE = {
   seeker: 'That page is for job seeker accounts. Sign in with one, or create one below.'
 };
 
+// The company dropdown's value for "my company is not in the list, I will type its name".
+const NEW_COMPANY = '__new';
+
 export default function Auth() {
   const { user } = useContext(UserContext);
 
@@ -51,7 +54,7 @@ function AuthForms() {
   // Create account
   const [role, setRole] = useState(getParam('role') === 'employer' ? 'employer' : 'seeker');
   const [picked, setPicked] = useState('');
-  const companyId = failed ? '__new' : picked; // no company list: they have to name their own
+  const companyId = failed ? NEW_COMPANY : picked; // no company list: they have to name their own
 
   const showTab = (which) => {
     setTab(which);
@@ -92,15 +95,20 @@ function AuthForms() {
       role
     };
 
+    // An employer either picks a company from the list or types the name of a new one.
     if (role === 'employer') {
-      if (companyId === '__new') {
+      if (companyId === NEW_COMPANY) {
         const name = form.get('companyName').trim();
-        if (!name) return setError('Give your company a name, or pick one from the list.');
+        if (!name) {
+          setError('Give your company a name, or pick one from the list.');
+          return;
+        }
         details.companyName = name;
       } else if (companyId) {
         details.companyId = companyId;
       } else {
-        return setError('Choose the company you are hiring for.');
+        setError('Choose the company you are hiring for.');
+        return;
       }
     }
 
@@ -128,7 +136,7 @@ function AuthForms() {
 
         <p style={{ marginTop: 'var(--s5)', color: 'var(--ink-2)', maxWidth: '46ch' }}>
           An account is what turns a job board into a pipeline. Everything below is stored in this
-          browser only — the backend keeps just the jobs and companies.
+          browser only — the REST API keeps just the jobs and companies.
         </p>
 
         <ul className="bullets" style={{ marginTop: 'var(--s6)', maxWidth: '44ch' }}>
@@ -295,7 +303,7 @@ function AuthForms() {
             <span className="select-wrap">
               <select className="select" id="register-company" value={companyId} onChange={(e) => setPicked(e.target.value)}>
                 {failed ? (
-                  <option value="__new">Name your company</option>
+                  <option value={NEW_COMPANY}>Name your company</option>
                 ) : (
                   <>
                     <option value="">Choose a company…</option>
@@ -305,14 +313,14 @@ function AuthForms() {
                           {c.name}
                         </option>
                       ))}
-                    <option value="__new">Somewhere else — I will name it</option>
+                    <option value={NEW_COMPANY}>Somewhere else — I will name it</option>
                   </>
                 )}
               </select>
             </span>
           </div>
 
-          <div className="field" hidden={role !== 'employer' || companyId !== '__new'}>
+          <div className="field" hidden={role !== 'employer' || companyId !== NEW_COMPANY}>
             <label htmlFor="register-company-name">Company name</label>
             <input className="input" type="text" id="register-company-name" name="companyName" placeholder="Acme" />
             <span className="field-note">We will create a profile you can fill in later.</span>

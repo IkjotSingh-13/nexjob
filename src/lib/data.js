@@ -1,7 +1,7 @@
 /**
  * The job board data.
  *
- * Loads the jobs and companies (from MySQL when the backend is running, from
+ * Loads the jobs and companies (from the REST API when it is running, from
  * public/data/*.json otherwise), plus the interview routes from prep.json.
  * Also has the filtering, sorting and scoring helpers.
  *
@@ -10,7 +10,7 @@
 
 import { domainFor, postedDate, smallest, biggest, unique, uniqueSorted, median } from './format.js';
 import { getCustomCompanies } from './store.js';
-import { getJobs, getCompanies, hasBackend } from './api.js';
+import { getJobs, getCompanies, hasApi } from './api.js';
 
 /* ---------------------------------------------------------------- Loading */
 
@@ -25,15 +25,15 @@ const fetchJson = (file) => {
 // [jobs, companies] from the JSON files in public/data.
 const fromFiles = () => Promise.all([fetchJson('jobs.json'), fetchJson('companies.json')]);
 
-// [jobs, companies] from the backend. If it is not running, use the files.
-const fromBackend = () => {
+// [jobs, companies] from the REST API. If it is not running, use the files.
+const fromApi = () => {
   return Promise.all([getJobs(), getCompanies()]).catch((error) => {
-    console.warn('The backend is not running, so the JSON files are used instead.', error);
+    console.warn('The REST API is not running (npm run api), so the JSON files are used instead.', error);
     return fromFiles();
   });
 };
 
-const loadJobsAndCompanies = () => (hasBackend ? fromBackend() : fromFiles());
+const loadJobsAndCompanies = () => (hasApi ? fromApi() : fromFiles());
 
 // Used when a job points at a company we do not have.
 const unknownCompany = (job) => ({
@@ -126,7 +126,8 @@ export const EMPTY_CRITERIA = {
 };
 
 // True when one job passes every filter that is switched on.
-const passesFilters = (job, c, q, where, savedIds) => {
+// q and where are the search words, already lower case.
+const passesFilters = (job, filters, q, where, savedIds) => {
   // Search words: the title, company, summary, discipline and tags.
   if (q) {
     const text = [job.title, job.companyName, job.summary, job.discipline, ...(job.tags || [])]
@@ -142,31 +143,31 @@ const passesFilters = (job, c, q, where, savedIds) => {
     if (!placeMatches && !remoteMatches) return false;
   }
 
-  if (c.remote && !job.remote) return false;
-  if (c.companyId && job.companyId !== c.companyId) return false;
+  if (filters.remote && !job.remote) return false;
+  if (filters.companyId && job.companyId !== filters.companyId) return false;
 
   // Ticked boxes: an empty list means "any".
-  if (c.disciplines.length > 0 && !c.disciplines.includes(job.discipline)) return false;
-  if (c.levels.length > 0 && !c.levels.includes(job.level)) return false;
-  if (c.types.length > 0 && !c.types.includes(job.type)) return false;
+  if (filters.disciplines.length > 0 && !filters.disciplines.includes(job.discipline)) return false;
+  if (filters.levels.length > 0 && !filters.levels.includes(job.level)) return false;
+  if (filters.types.length > 0 && !filters.types.includes(job.type)) return false;
 
   // Pay: a band matches when it overlaps the chosen range at all.
-  if (c.payMin && job.salaryMax < c.payMin) return false;
-  if (c.payMax && job.salaryMin > c.payMax) return false;
+  if (filters.payMin && job.salaryMax < filters.payMin) return false;
+  if (filters.payMax && job.salaryMin > filters.payMax) return false;
 
-  if (c.within && hoursOld(job) > c.within) return false;
-  if (c.savedOnly && !savedIds.includes(Number(job.id))) return false;
+  if (filters.within && hoursOld(job) > filters.within) return false;
+  if (filters.savedOnly && !savedIds.includes(Number(job.id))) return false;
 
   return true;
 };
 
 /** @param {number[]} savedIds needed when criteria.savedOnly is on */
 export const filterJobs = (jobs, criteria, savedIds = []) => {
-  const c = { ...EMPTY_CRITERIA, ...criteria }; // missing filters count as "off"
-  const q = c.q.trim().toLowerCase();
-  const where = c.where.trim().toLowerCase();
+  const filters = { ...EMPTY_CRITERIA, ...criteria }; // missing filters count as "off"
+  const q = filters.q.trim().toLowerCase();
+  const where = filters.where.trim().toLowerCase();
 
-  return jobs.filter((job) => passesFilters(job, c, q, where, savedIds));
+  return jobs.filter((job) => passesFilters(job, filters, q, where, savedIds));
 };
 
 /* ---------------------------------------------------------------- Sorting */
@@ -178,14 +179,23 @@ export const SORTS = [
   { id: 'pay-asc', label: 'Pay, low to high' }
 ];
 
+// Most relevant: featured roles first, then the newest.
+const byRelevance = (a, b) => {
+  const aFeatured = a.featured === true;
+  const bFeatured = b.featured === true;
+
+  if (aFeatured && !bFeatured) return -1; // a first
+  if (bFeatured && !aFeatured) return 1; // b first
+  return hoursOld(a) - hoursOld(b); // both or neither featured: the newest first
+};
+
 /* A sort function compares two jobs a and b:
    negative -> a first, positive -> b first, 0 -> keep the order. */
 const SORT_FUNCTIONS = {
   newest: (a, b) => hoursOld(a) - hoursOld(b),
   'pay-desc': (a, b) => b.salaryMax - a.salaryMax,
   'pay-asc': (a, b) => a.salaryMin - b.salaryMin,
-  // Most relevant: featured roles first, then the newest.
-  relevance: (a, b) => (b.featured === true) - (a.featured === true) || hoursOld(a) - hoursOld(b)
+  relevance: byRelevance
 };
 
 export const sortJobs = (jobs, sort = 'relevance') => {
@@ -260,9 +270,16 @@ export const recommend = (jobs, profile, limit) => {
 // Does any skill share a word (4+ letters) with this topic?
 // "React" matches "React and state management".
 const skillsMatchTopic = (skills, topic) => {
+  // The topic's long words: "React and state management" -> ["react", "state", "management"].
+  // Anything that is not a letter, + or # separates two words ("C++" and "C#" stay whole).
   const words = topic.toLowerCase().split(/[^a-z+#]+/).filter((word) => word.length > 3);
 
-  return skills.some((skill) => words.some((word) => skill.includes(word) || word.includes(skill)));
+  for (const skill of skills) {
+    for (const word of words) {
+      if (skill.includes(word) || word.includes(skill)) return true;
+    }
+  }
+  return false;
 };
 
 // Which of a company's focus areas a profile's skills touch, and the score.
@@ -272,8 +289,14 @@ export const readinessFor = (entry, profile) => {
   const covered = entry.focus.filter((area) => skillsMatchTopic(skills, area.topic));
   const gaps = entry.focus.filter((area) => !covered.includes(area));
 
-  const total = entry.focus.reduce((sum, area) => sum + area.weight, 0) || 1;
-  const earned = covered.reduce((sum, area) => sum + area.weight, 0);
+  // Add up the weights: of every focus area, and of the ones covered.
+  let total = 0;
+  let earned = 0;
+  for (const area of entry.focus) {
+    total += area.weight;
+    if (covered.includes(area)) earned += area.weight;
+  }
+  if (total === 0) total = 1; // never divide by 0
 
   return { score: Math.round((earned / total) * 100), covered, gaps };
 };

@@ -28,6 +28,12 @@ export default function Home() {
     navigate(pageUrl('/jobs', { q: form.get('q').trim(), where: form.get('where').trim() }));
   };
 
+  // The small line above the headline: "28 open roles · 12 companies · sample data".
+  let boardLine = 'Loading the board…';
+  if (data) {
+    boardLine = `${plural(data.jobs.length, 'open role')} · ${plural(data.companies.length, 'company', 'companies')} · sample data`;
+  }
+
   return (
     <>
       <BootCover loaded={data !== null} failed={failed} />
@@ -36,15 +42,7 @@ export default function Home() {
       <section className="hero">
         <div className="wrap hero-grid">
           <div className="hero-copy">
-            <p className="tick tick--flag">
-              {data
-                ? `${plural(data.jobs.length, 'open role')} · ${plural(
-                    data.companies.length,
-                    'company',
-                    'companies'
-                  )} · sample data`
-                : 'Loading the board…'}
-            </p>
+            <p className="tick tick--flag">{boardLine}</p>
 
             <h1 className="display display--hero">
               Every salary

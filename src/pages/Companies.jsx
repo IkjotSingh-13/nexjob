@@ -54,6 +54,12 @@ export default function Companies() {
     setIndustry('');
   };
 
+  // The line under the heading.
+  let intro = 'Loading…';
+  if (data) {
+    intro = `${plural(data.companies.length, 'company', 'companies')} with ${plural(data.jobs.length, 'open role')} between them.`;
+  }
+
   return (
     <>
       <section className="strip strip--tight">
@@ -61,14 +67,7 @@ export default function Companies() {
           <div className="sec-head">
             <div>
               <h1>Companies hiring</h1>
-              <p>
-                {data
-                  ? `${plural(data.companies.length, 'company', 'companies')} with ${plural(
-                      data.jobs.length,
-                      'open role'
-                    )} between them.`
-                  : 'Loading…'}
-              </p>
+              <p>{intro}</p>
             </div>
           </div>
 

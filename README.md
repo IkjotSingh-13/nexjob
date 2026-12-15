@@ -1,12 +1,12 @@
 # Nexjob
 
 A two-sided job platform: one React (JSX) app with React Router, plain CSS, bundled
-with Vite, and a FastAPI + MySQL backend. Thirteen pages, mobile-first, light and dark.
+with Vite, and a REST API made with json-server. Thirteen pages, mobile-first, light and dark.
 
-Jobs and companies are stored in MySQL and served by the backend in `backend/`.
-Employer postings are saved there too. Everything else the app remembers — accounts,
-saved roles, applications, alerts, profiles — lives in the browser's `localStorage`.
-Without the backend (on GitHub Pages, for example) the site reads the same jobs and
+Jobs and companies are stored in `db.json` and served by the REST API. Employer
+postings are saved there too. Everything else the app remembers — accounts, saved
+roles, applications, alerts, profiles — lives in the browser's `localStorage`.
+Without the API (on GitHub Pages, for example) the site reads the same jobs and
 companies from the sample files in `public/data/`.
 
 ## Running it
@@ -22,9 +22,15 @@ Then open the address Vite prints (usually <http://localhost:5173>). The data is
 loaded with `fetch`, so the site has to be served — opening `index.html` straight
 from the file system leaves the listings empty.
 
-Start the backend too (below) to load jobs from MySQL and to post roles. If it is not
-running, the site still works from the JSON files, but posting, closing and deleting
-a role will say the backend is needed.
+Start the REST API too, in a second terminal, to load jobs from `db.json` and to post
+roles:
+
+```bash
+npm run api
+```
+
+If it is not running, the site still works from the JSON files, but posting, closing
+and deleting a role will say the API is needed.
 
 ```bash
 npm run build      # production build into dist/
@@ -38,69 +44,59 @@ Demo accounts, both with the password `password123`:
 | `jane@example.com` | Job seeker | Dashboard, pipeline, profile and CV |
 | `alex@example.com` | Employer at Linear | Posting management and the applicant pipeline |
 
-## Backend (FastAPI + MySQL)
+## REST API (json-server)
 
-`backend/` is a small API that stores jobs and companies in MySQL. It uses plain SQL
-through `mysql-connector-python`, with no ORM. You need Python 3.10+ and a running
-MySQL server.
+The API is [json-server](https://github.com/typicode/json-server) (version 0.17). It
+reads `db.json`, turns each list in it (`jobs`, `companies`) into REST endpoints, and
+writes every change back into the file. There is no API code to write or maintain:
+`npm run api` starts it on <http://localhost:3000>.
 
-The column names match the keys in the JSON files (`salaryMin`, `companyId` …), so the
-API returns exactly the shape the React site reads. Lists such as a job's tags are
-stored in MySQL `JSON` columns. Jobs also have `status` (`open` or `closed`) and
-`postedBy` (the employer who posted it; empty for the sample jobs).
+`db.json` starts as a copy of `public/data/jobs.json` and `companies.json`. Jobs posted
+through the site also have `status` (`open` or `closed`) and `postedBy` (the employer
+who posted it). Open `db.json` in any editor to see the data; to start again from the
+sample data, run `git checkout db.json`.
+
+| Method | Path | What it does | Called from `src/lib/api.js` |
+|---|---|---|---|
+| GET | `/jobs` | All jobs | `getJobs()` |
+| GET | `/jobs/{id}` | One job, or 404 | — |
+| GET | `/companies` | All companies | `getCompanies()` |
+| POST | `/jobs` | Add a job (json-server gives it the next id) | `createJob(job)` |
+| PATCH | `/jobs/{id}` | Change some fields of a job | `updateJob(id, changes)` |
+| DELETE | `/jobs/{id}` | Delete a job | `deleteJob(id)` |
+
+The React site calls the API whenever it is opened on `localhost` or `127.0.0.1`.
+Anywhere else (GitHub Pages can only host static files) it reads `public/data/`
+instead, and it does the same locally when the API is not running.
+
+## Testing
 
 ```bash
-cd backend
-python -m venv .venv
-.venv\Scripts\activate             # Windows. On macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-copy .env.example .env             # then put your MySQL password in .env
-python setup_db.py                 # creates the database and tables, loads public/data
-uvicorn main:app --reload
+npm test             # everything below, in order
+npm run test:unit    # the src/lib functions and the sample data (Node's built-in test runner)
+npm run test:api     # src/lib/api.js against a real json-server
+npm run test:e2e     # the site in Chrome (Playwright)
 ```
 
-Open <http://127.0.0.1:8000/docs> to try every endpoint in the browser.
+Stop `npm run api` and `npm run dev` first: the tests start their own copies. The test
+API keeps its data in memory (`tests/api-server.js`), so the tests never change
+`db.json`. The browser tests use the Chrome installed on your computer.
 
-**Opening the data in DB Browser for SQLite.** MySQL keeps its tables in its own
-format (`jobs.ibd`, `companies.ibd` under `C:\ProgramData\MySQL\MySQL Server 8.4\Data\nexjob\`),
-which DB Browser cannot open. So the backend also keeps a SQLite copy in
-`backend/nexjob.db`: `setup_db.py` creates it, and the API rewrites it after every
-job that is added, changed or deleted. Open that file in DB Browser, and use its
-refresh button (or reopen the file) to see new changes. MySQL is still the real
-database: edits made in DB Browser are not sent back. The file is not committed.
-
-To test it, leave the API running and run `python test_api.py` in a second terminal
-(inside `backend`, with `.venv` activated). It adds a test job, changes it and
-deletes it, so the database ends up as it started.
-
-| Method | Path | What it does |
+| Kind | Where | What it checks |
 |---|---|---|
-| GET | `/` | Checks that MySQL is connected |
-| GET | `/companies` | All companies |
-| GET | `/jobs` | All jobs |
-| GET | `/jobs/{id}` | One job, or 404 |
-| POST | `/jobs` | Add a job |
-| PUT | `/jobs/{id}` | Change a job |
-| DELETE | `/jobs/{id}` | Delete a job |
+| Unit | `tests/unit/` | Money and dates, filtering, sorting, scoring, localStorage, sign-in, Promises |
+| Data | `tests/unit/sample-data.test.js` | `db.json` matches `public/data`; every job and company is complete |
+| Integration | `tests/api/` | GET, POST, PATCH and DELETE through `api.js`, 404s, CORS, API stopped |
+| End-to-end | `tests/e2e/auth, jobs, seeker, employer` | Signing in, the board, saving, applying, profile, alerts, posting a role |
+| Smoke | `tests/e2e/smoke.spec.js` | Every page opens with no console errors |
+| Error handling | `tests/e2e/api-down.spec.js` | The site with the REST API stopped |
+| Security | `tests/e2e/security.spec.js` | Private pages, no password in the session, HTML shown as text (XSS) |
+| Accessibility | `tests/e2e/accessibility.spec.js` | WCAG 2.1 AA with axe-core, both themes, keyboard use |
+| Responsive | `tests/e2e/mobile.spec.js` | A phone-sized screen: no sideways scrolling, menu, filter sheet |
+| Performance | `tests/e2e/performance.spec.js` | Load times and script size of the built site |
 
-```
-backend/
-  database.py       Connects to MySQL; fetch_all() for SELECT, execute() for changes
-  setup_db.py       Creates the nexjob database and two tables, fills them from public/data
-  main.py           The FastAPI app and its endpoints
-  sqlite_copy.py    save_copy(): writes the MySQL tables into nexjob.db for DB Browser
-  test_api.py       17 checks against the running API, using only Python's standard library
-  requirements.txt  fastapi, uvicorn, mysql-connector-python, python-dotenv
-  .env.example      Copy to .env and add your MySQL password (.env is not committed)
-```
-
-The React site calls the API from `src/lib/api.js` whenever it is opened on
-`localhost` or `127.0.0.1`. Anywhere else (GitHub Pages can only host static files)
-it reads `public/data/` instead, and it does the same locally when the API is not
-running.
-
-If you set up the database with an earlier version of `setup_db.py` (columns such as
-`salary_min`), drop the two tables in MySQL and run `python setup_db.py` again.
+Bugs the tests found that are not fixed yet are marked rather than hidden: `todo` in the
+unit tests, and `KNOWN_ISSUES` in the accessibility test. They are printed on every run.
 
 ## The idea
 
@@ -162,7 +158,9 @@ as `jobs.html?q=react` still work on GitHub Pages: `public/404.html` forwards th
 | `useState` | Every page: form fields, filters, the open menu, the theme, the signed-in user |
 | `useEffect` | Loading data when a page opens (`useBoardData` in `src/lib/hooks.js`), the tab title, the theme, closing menus on Escape |
 | `useContext` | `src/lib/UserContext.jsx` shares the signed-in user. The header, menu, sign-in page, dashboards and job page read it with `useContext(UserContext)`; signing in or out calls `setUser` |
-| Promises | `fetch().then` and `Promise.all` for the data, every backend call in `src/lib/api.js`, and `fakeServer` for sign in, register and applying (see below) |
+| Promises | `fetch().then` and `Promise.all` for the data, every REST API call in `src/lib/api.js`, and `fakeServer` for sign in, register and applying (see below) |
+| REST API | `src/lib/api.js` sends GET, POST, PATCH and DELETE requests with `fetch` to json-server |
+| `async` / `await` | `request()` in `src/lib/api.js`, closing and deleting a posting in `src/pages/Employer.jsx`, the share button in `src/pages/Job.jsx` |
 | `localStorage` | `src/lib/store.js`: accounts, the session, saved roles, applications, alerts, profiles, the theme |
 | React Router | `HashRouter`, `Routes`, `Route`, `Link`, `Navigate`, `useNavigate`, `useLocation` |
 
@@ -226,12 +224,12 @@ Radii are 2px. Machined, not doctrinaire.
 ```
 index.html                     The one page: fonts, the theme script and a #root
 vite.config.js                 Vite with the React plugin
+db.json                        The REST API's data: jobs and companies (npm run api)
 public/404.html                GitHub Pages: forwards old links (jobs.html?…) to #/jobs?…
 public/data/
-  jobs.json                    28 listings (also loaded into MySQL by setup_db.py)
-  companies.json               12 companies (also loaded into MySQL)
+  jobs.json                    28 listings (the same ones db.json starts with)
+  companies.json               12 companies
   prep.json                    12 hiring routes
-backend/                       FastAPI + MySQL, see "Backend" above
 src/
   main.jsx                     The router: every address and its page, and RequireRole
   styles/
@@ -241,11 +239,11 @@ src/
     components.css             Buttons, fields, cards, the pay scale, pipeline, dialogs
     pages.css                  Page-level composition
   lib/
-    api.js                     Calls the backend: getJobs, getCompanies, createJob, updateJob, deleteJob
+    api.js                     Calls the REST API: getJobs, getCompanies, createJob, updateJob, deleteJob
     UserContext.jsx            The signed-in user, shared with React context
     format.js                  Money, dates, and the scale arithmetic
     store.js                   localStorage schema, with a migration from v1
-    data.js                    Loading (backend or JSON files), filtering, sorting, scoring
+    data.js                    Loading (REST API or JSON files), filtering, sorting, scoring
     auth.js                    Accounts and sessions (sign in and register return Promises)
     promise.js                 fakeServer: a Promise that resolves or rejects after 500 ms
     hooks.js                   useBoardData (load the data) and useSaved (bookmarks)
@@ -260,6 +258,13 @@ src/
     Icon.jsx                   One line weight, one grid
     …                          Header, Drawer, Footer, Toasts, BootCover, Mark, Stats
   pages/                       One component per page
+tests/
+  setup.js                     Stand-ins for window and localStorage, so src/lib runs in Node
+  api-server.js                The REST API for the tests, with its data in memory
+  unit/                        Unit tests and the sample-data checks
+  api/                         REST API integration tests
+  e2e/                         Browser tests (Playwright)
+playwright.config.js           Starts the test API and the site, then runs tests/e2e in Chrome
 src-old/                       A copy of the longer, commented version this was rewritten from
 ```
 
@@ -272,7 +277,7 @@ from now still reads as a live board.
 
 ## Promises
 
-Accounts and applications are not on the backend, so `src/lib/promise.js` provides
+Accounts and applications are not in the REST API, so `src/lib/promise.js` provides
 `fakeServer(work)`: a Promise that waits half a second and then resolves with whatever
 `work` returns, or rejects with whatever it throws. It is used in three places, each
 handled with `.then`, `.catch` and `.finally` so the button shows a pending state and
@@ -281,23 +286,25 @@ is always released:
 - Sign in and register (`src/lib/auth.js`, `src/pages/Auth.jsx`)
 - Send application (`src/pages/Job.jsx`)
 
-Every call to the real backend in `src/lib/api.js` returns a Promise from `fetch`, and
-is handled the same way: publishing a role (`src/pages/PostJob.jsx`), and closing,
-reopening or deleting one (`src/pages/Employer.jsx`).
+Every call to the REST API in `src/lib/api.js` is an `async` function, so it returns a
+Promise too. It is handled in both styles:
+
+- `.then`, `.catch` and `.finally`: publishing a role (`src/pages/PostJob.jsx`)
+- `await` inside `try` / `catch`: closing, reopening or deleting one (`src/pages/Employer.jsx`)
 
 The jobs, companies and `prep.json` load together with `Promise.all` in
-`src/lib/data.js`. If the backend does not answer, `.catch` falls back to the JSON files.
+`src/lib/data.js`. If the API does not answer, `.catch` falls back to the JSON files.
 
 ## Deployment
 
 `.github/workflows/deploy-pages.yml` installs the dependencies, runs `npm run build`
 and publishes `dist/` to GitHub Pages on every push to `main`. The build uses relative
-paths, so it works under any project path. The backend is not deployed: the published
-site reads the JSON files, and posting a role there says the backend is needed.
+paths, so it works under any project path. The REST API is not deployed: the published
+site reads the JSON files, and posting a role there says the API is needed.
 
 ## Caveats
 
-This is a coursework project. The backend only stores jobs and companies, so:
+This is a coursework project. The REST API only stores jobs and companies, so:
 
 - Passwords sit in plain text in `localStorage`. Do not reuse a real one.
 - An account, and a company created when registering as an employer, exist only in

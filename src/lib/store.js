@@ -1,7 +1,7 @@
 /**
  * Browser storage.
  *
- * Jobs and companies live in MySQL (see lib/api.js and backend/). Everything
+ * Jobs and companies live in db.json, behind the REST API (see lib/api.js). Everything
  * else the app remembers is kept here in localStorage: accounts, the session,
  * saved roles, applications, alerts, profiles, the theme.
  *
@@ -259,9 +259,14 @@ export const profileChecks = (profile) => [
 ];
 
 export const profileCompleteness = (profile) => {
-  const checks = profileChecks(profile);
-  const total = checks.reduce((sum, check) => sum + check.weight, 0);
-  const earned = checks.reduce((sum, check) => sum + (check.done ? check.weight : 0), 0);
+  let total = 0; // the weight of every check
+  let earned = 0; // the weight of the checks that are done
+
+  for (const check of profileChecks(profile)) {
+    total += check.weight;
+    if (check.done) earned += check.weight;
+  }
+
   return Math.round((earned / total) * 100);
 };
 

@@ -51,9 +51,11 @@ export default function Filters({ facets, domain, criteria, onChange, onClear, o
 
   // Tick or untick one value in a list (disciplines, levels, types).
   const toggle = (name, value) => {
-    const chosen = criteria[name].includes(value)
-      ? criteria[name].filter((v) => v !== value)
-      : [...criteria[name], value];
+    const list = criteria[name];
+
+    let chosen;
+    if (list.includes(value)) chosen = list.filter((v) => v !== value); // untick
+    else chosen = [...list, value]; // tick
 
     // Keep the same order as on screen.
     onChange({ [name]: facets[name].filter((v) => chosen.includes(v)) });

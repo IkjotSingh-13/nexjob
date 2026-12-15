@@ -346,12 +346,15 @@ function JobRail({ job, data }) {
   const route = prepFor(data.prep, job.companyId);
   const openHere = jobsAtCompany(data.jobs, company.id).length;
 
+  // How far another role's middle pay is from this one's ($10k above or below -> 10000).
+  const payGap = (other) => Math.abs(other.salaryMid - job.salaryMid);
+
   // Similar roles: same discipline or same company (but not this role itself),
-  // with the closest pay first.
+  // with the closest pay first. At most 4.
   const similar = data.jobs
     .filter((other) => other.id !== job.id)
     .filter((other) => other.discipline === job.discipline || other.companyId === job.companyId)
-    .sort((a, b) => Math.abs(a.salaryMid - job.salaryMid) - Math.abs(b.salaryMid - job.salaryMid))
+    .sort((a, b) => payGap(a) - payGap(b))
     .slice(0, 4);
 
   return (

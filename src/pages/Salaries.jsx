@@ -40,6 +40,12 @@ export default function Salaries() {
   const currentGroup = GROUPS.find((g) => g.id === group);
   const rows = data ? groupPayRows(data.jobs, currentGroup.of, currentGroup.order) : [];
 
+  // The line under the heading.
+  let intro = 'Loading…';
+  if (data) {
+    intro = `${plural(data.jobs.length, 'open role')}, ${money(data.domain.min)} to ${money(data.domain.max)}, all on one domain.`;
+  }
+
   return (
     <>
       <section className="strip strip--tight">
@@ -47,13 +53,7 @@ export default function Salaries() {
           <div className="sec-head">
             <div>
               <h1>What the market pays</h1>
-              <p>
-                {data
-                  ? `${plural(data.jobs.length, 'open role')}, ${money(data.domain.min)} to ${money(
-                      data.domain.max
-                    )}, all on one domain.`
-                  : 'Loading…'}
-              </p>
+              <p>{intro}</p>
             </div>
             <Link className="btn btn--outline btn--sm" to="/jobs">
               Browse the roles behind these figures
