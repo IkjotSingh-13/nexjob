@@ -254,14 +254,19 @@ describe('readinessFor', () => {
     assert.equal(readinessFor({ focus: [] }, { skills: ['React'] }).score, 0);
   });
 
-  test('a short skill does not match inside a longer word', { todo: 'known bug: "Go" matches "algorithms"' }, () => {
+  test('a short skill does not match inside a longer word', () => {
     const entry = { focus: [{ topic: 'Algorithms and data structures', weight: 1 }] };
     assert.equal(readinessFor(entry, { skills: ['Go'] }).score, 0);
   });
 
-  test('C++ and C# skills match a topic that names them', { todo: 'known bug: 3-letter words are dropped' }, () => {
-    const entry = { focus: [{ topic: 'Go or C++ fluency', weight: 1 }] };
-    assert.equal(readinessFor(entry, { skills: ['C++'] }).score, 100);
+  test('C++ and C# skills match a topic that names them', () => {
+    assert.equal(readinessFor({ focus: [{ topic: 'Go or C++ fluency', weight: 1 }] }, { skills: ['C++'] }).score, 100);
+    assert.equal(readinessFor({ focus: [{ topic: 'C# and .NET', weight: 1 }] }, { skills: ['C#'] }).score, 100);
+  });
+
+  test('a long topic word still matches inside a skill', () => {
+    const entry = { focus: [{ topic: 'Postgres depth', weight: 1 }] };
+    assert.equal(readinessFor(entry, { skills: ['PostgreSQL'] }).score, 100);
   });
 });
 

@@ -267,16 +267,22 @@ export const recommend = (jobs, profile, limit) => {
     .slice(0, limit);
 };
 
-// Does any skill share a word (4+ letters) with this topic?
-// "React" matches "React and state management".
+// The words of a text: "Go or C++ fluency" -> ["go", "or", "c++", "fluency"].
+// Anything that is not a letter, + or # separates two words ("C++" and "C#" stay whole).
+const wordsOf = (text) => text.toLowerCase().split(/[^a-z+#]+/).filter((word) => word !== '');
+
+// Does any skill match a word of this topic?
+// - A whole word always counts: "Go" matches "Go or C++ fluency".
+// - A long word (4+ letters) may also sit inside the skill: "Postgres" matches "PostgreSQL".
+// - A skill never matches inside a longer word, so "Go" does not match "Algorithms".
 const skillsMatchTopic = (skills, topic) => {
-  // The topic's long words: "React and state management" -> ["react", "state", "management"].
-  // Anything that is not a letter, + or # separates two words ("C++" and "C#" stay whole).
-  const words = topic.toLowerCase().split(/[^a-z+#]+/).filter((word) => word.length > 3);
+  const topicWords = wordsOf(topic);
 
   for (const skill of skills) {
-    for (const word of words) {
-      if (skill.includes(word) || word.includes(skill)) return true;
+    const skillWords = wordsOf(skill);
+    for (const word of topicWords) {
+      if (skillWords.includes(word)) return true;
+      if (word.length > 3 && skill.includes(word)) return true;
     }
   }
   return false;

@@ -9,19 +9,11 @@ import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { open, signInAs, JANE, ALEX } from './helpers.js';
 
-/* Problems these tests found that are not fixed yet. They are printed as
-   warnings but do not fail the tests; any other problem does. Delete a line
-   once its problem is fixed. */
-const KNOWN_ISSUES = [
-  // Footer.jsx sets color: var(--ink-2) on this paragraph: dark grey on navy, 1.8:1.
-  { rule: 'color-contrast', element: '.foot-brand > p' },
-  // The green "Open" and "Remote" pills: 4.49:1, just under 4.5:1.
-  { rule: 'color-contrast', element: '.pill--ok' },
-  // The pager button shows "Prev" but is named "Previous page".
-  { rule: 'label-content-name-mismatch', element: 'button[aria-label="Previous page"]' },
-  // The account button shows the initials ("JO") but is named "Account menu".
-  { rule: 'label-content-name-mismatch', element: 'button[aria-haspopup="true"]' }
-];
+/* Problems found but not fixed yet, as { rule, element }. They are printed as
+   warnings but do not fail the tests; any other problem does. Empty: the four
+   problems these tests found (footer and green-label contrast, the "Prev" and
+   account button names) are fixed. */
+const KNOWN_ISSUES = [];
 
 const isKnown = (rule, element) => KNOWN_ISSUES.some((k) => k.rule === rule && element.includes(k.element));
 

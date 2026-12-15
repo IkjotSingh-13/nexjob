@@ -120,7 +120,7 @@ function AccountMenu({ user, onSignOut }) {
         className="ibtn"
         aria-expanded={open}
         aria-haspopup="true"
-        aria-label="Account menu"
+        aria-label={`${user.initials}, account menu`}
         onClick={() => setOpen(!open)}
       >
         <span className="avatar" style={{ background: user.avatarBg }}>

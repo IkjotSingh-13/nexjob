@@ -12,7 +12,7 @@ export default function Footer() {
             </span>
             <span className="brand-name">Nexjob</span>
           </span>
-          <p style={{ fontSize: 'var(--t-sm)', color: 'var(--ink-2)' }}>
+          <p style={{ fontSize: 'var(--t-sm)' }}>
             A job board that puts every salary on the same scale, so you can see where a role
             really sits before you apply.
           </p>

@@ -95,8 +95,10 @@ API keeps its data in memory (`tests/api-server.js`), so the tests never change
 | Responsive | `tests/e2e/mobile.spec.js` | A phone-sized screen: no sideways scrolling, menu, filter sheet |
 | Performance | `tests/e2e/performance.spec.js` | Load times and script size of the built site |
 
-Bugs the tests found that are not fixed yet are marked rather than hidden: `todo` in the
-unit tests, and `KNOWN_ISSUES` in the accessibility test. They are printed on every run.
+The tests found five bugs, all now fixed: skill matching ("Go" matched inside "algorithms",
+and C++ and C# were skipped), two colours below 4.5:1 contrast, and two buttons whose spoken
+name did not match their text. A bug that cannot be fixed straight away is marked rather
+than hidden: `todo` in the unit tests, or `KNOWN_ISSUES` in the accessibility test.
 
 ## The idea
 
@@ -216,7 +218,8 @@ Radii are 2px. Machined, not doctrinaire.
 - Every scale carries `role="img"` and a spoken description of the band it draws
 - Result counts and errors announce through `aria-live`
 - Visible focus ring on everything, in the position colour
-- Text meets 4.5:1 in both themes; the focus ring uses a darkened orange to clear 3:1
+- Text meets 4.5:1 in both themes, checked by axe-core in `tests/e2e/accessibility.spec.js`;
+  the focus ring uses a darkened orange to clear 3:1
 - `prefers-reduced-motion` honoured throughout
 
 ## Files

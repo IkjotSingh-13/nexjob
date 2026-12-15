@@ -400,7 +400,7 @@ export default function Jobs() {
   );
 }
 
-/** Prev, one button per page, Next. Empty when everything fits on one page. */
+/** Previous, one button per page, Next. Empty when everything fits on one page. */
 function Pager({ current, pages, onGo }) {
   // [1, 2, 3 ...] for the page buttons.
   const numbers = [];
@@ -411,7 +411,7 @@ function Pager({ current, pages, onGo }) {
       {pages > 1 && (
         <>
           <button type="button" disabled={current === 1} aria-label="Previous page" onClick={() => onGo(current - 1)}>
-            Prev
+            Previous
           </button>
           {numbers.map((n) => (
             <button type="button" key={n} aria-current={n === current} aria-label={`Page ${n}`} onClick={() => onGo(n)}>
